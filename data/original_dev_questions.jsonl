@@ -1,0 +1,22 @@
+{"id": "dev-01", "split": "dev", "type": "base", "question": "Kada vyko Žalgirio mūšis?", "accepted_answers": ["1410"]}
+{"id": "dev-02", "split": "dev", "type": "inflected", "question": "Kokiais metais Vytautas ir Jogaila nugalėjo kryžiuočius Žalgirio mūšyje?", "accepted_answers": ["1410"]}
+{"id": "dev-03", "split": "dev", "type": "base", "question": "Kurią dieną vyko Žalgirio mūšis?", "accepted_answers": ["1410"]}
+{"id": "dev-04", "split": "dev", "type": "base", "question": "Kada įsteigtas Vilniaus universitetas?", "accepted_answers": ["1579"]}
+{"id": "dev-05", "split": "dev", "type": "inflected", "question": "Kas ir kada įsteigė Vilniaus universitetą?", "accepted_answers": ["1579"]}
+{"id": "dev-06", "split": "dev", "type": "base", "question": "Kada įkurtas Vilniaus universitetas?", "accepted_answers": ["1579"]}
+{"id": "dev-07", "split": "dev", "type": "base", "question": "Kur yra Kryžių kalnas?", "accepted_answers": ["Šiauli"]}
+{"id": "dev-08", "split": "dev", "type": "inflected", "question": "Netoli kokio miesto lankytojai palieka kryžius Kryžių kalne?", "accepted_answers": ["Šiauli"]}
+{"id": "dev-09", "split": "dev", "type": "base", "question": "Kada įvyko Baltijos kelias?", "accepted_answers": ["1989"]}
+{"id": "dev-10", "split": "dev", "type": "inflected", "question": "Kurią dieną žmonės susikibo rankomis Baltijos kelyje?", "accepted_answers": ["rugpjūčio 23", "1989"]}
+{"id": "dev-11", "split": "dev", "type": "base", "question": "Kurią dieną vyko Baltijos kelias?", "accepted_answers": ["23 August", "August 23", "1989"]}
+{"id": "dev-12", "split": "dev", "type": "base", "question": "Kada mirė Vytautas Didysis?", "accepted_answers": ["1430"]}
+{"id": "dev-13", "split": "dev", "type": "inflected", "question": "Kuriais metais baigėsi Vytauto Didžiojo valdymas?", "accepted_answers": ["1430"]}
+{"id": "dev-14", "split": "dev", "type": "base", "question": "Kuo tikrai vardu buvo Maironis?", "accepted_answers": ["Mačiulis"]}
+{"id": "dev-15", "split": "dev", "type": "inflected", "question": "Kokia tikroji poeto, pasivadinusio Maironiu, pavardė?", "accepted_answers": ["Mačiulis"]}
+{"id": "dev-16", "split": "dev", "type": "base", "question": "Kokio ilgio yra Nemunas?", "accepted_answers": ["937"]}
+{"id": "dev-17", "split": "dev", "type": "inflected", "question": "Kiek kilometrų nuo ištakų iki žiočių nusidriekia Nemuno vaga?", "accepted_answers": ["937"]}
+{"id": "dev-18", "split": "dev", "type": "base", "question": "Kada Mindaugas buvo karūnuotas?", "accepted_answers": ["1253"]}
+{"id": "dev-19", "split": "dev", "type": "inflected", "question": "Kokiais metais Mindaugą karūnavo?", "accepted_answers": ["1253"]}
+{"id": "dev-20", "split": "dev", "type": "unanswerable", "question": "Koks buvo Vytauto Didžiojo mėgstamiausias patiekalas?", "accepted_answers": []}
+{"id": "dev-21", "split": "dev", "type": "unanswerable", "question": "Kiek studentų studijavo Vilniaus universitete 1650 metais?", "accepted_answers": []}
+{"id": "dev-22", "split": "dev", "type": "unanswerable", "question": "Kokia buvo Nemuno vandens temperatūra 1900 metų liepos 1 dieną?", "accepted_answers": []}

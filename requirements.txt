@@ -1,0 +1,8 @@
+requests
+sentence-transformers
+transformers
+accelerate
+torch
+numpy
+matplotlib
+spacy

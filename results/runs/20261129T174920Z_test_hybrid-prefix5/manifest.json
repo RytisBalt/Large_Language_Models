@@ -1,0 +1,26 @@
+{
+  "run_id": "20261129T174920Z_test_hybrid-prefix5",
+  "created_at_utc": "20261129T174920Z",
+  "split": "test",
+  "questions_sha256": "c3a92c81b5daf684d98f1fd616191eb79352ff8eb3c7f8f9f8399c657f876eb8",
+  "chunks_sha256": "3d71047de9c209c9ccddff47687814270e7793e147dfa410ddf26188d5a44268",
+  "embedding_model": "BAAI/bge-m3",
+  "generation_model": null,
+  "top_k": 5,
+  "retrieval_settings": {
+    "condition": "hybrid-prefix5",
+    "bm25_k1": 1.5,
+    "bm25_b": 0.75,
+    "rrf_c": 60,
+    "tokenization": "prefix5"
+  },
+  "max_new_tokens": null,
+  "prompt_sha256": null,
+  "no_answer": true,
+  "package_versions": {
+    "numpy": "2.4.6",
+    "sentence-transformers": "5.7.0",
+    "transformers": "5.22.1",
+    "torch": "2.14.1+cu130"
+  }
+}
