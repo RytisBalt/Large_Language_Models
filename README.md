@@ -40,6 +40,25 @@ python ingest.py
 python build_eval_set.py
 python check_questions.py
 
+## Final project configurations
+
+All five configurations reuse the mid-term index (`data/embeddings.npy`), so only inference changes:
+
+| Condition | What changes |
+|---|---|
+| `dense-rerank` | Dense retrieval picks 20 chunks, `BAAI/bge-reranker-v2-m3` re-sorts them, and the top 5 are kept |
+| `dense-rerank-k3` | Same as `dense-rerank`, but only 3 chunks go to the answer model |
+| `dense-rerank-7b` | Same as `dense-rerank`, but the answer model is `Qwen/Qwen2.5-7B-Instruct` |
+| `dense-rerank-k3-7b` | Reranker, 3 chunks and the 7B answer model combined |
+| `hybrid-prefix5-rerank` | Hybrid-prefix5 picks 20 chunks, the reranker re-sorts them, and the top 5 are kept |
+
+Run all five and build a comparison table (`results/final_<split>_comparison.csv` and `.md`):
+
+python run_final_configs.py --split dev
+python run_final_configs.py --split test --allow-held-out
+
+Run a single configuration with `python evaluate.py --split dev --condition dense-rerank`. For the 7B model on a GPU with less than about 16 GB, install `bitsandbytes` and set `LLM_4BIT=1`. Retrieval metrics are computed at the k each condition uses, so the k3 conditions report @3.
+
 ## AI usage
 
 Claude assisted with pipeline optimization, failure analysis, and report editing.

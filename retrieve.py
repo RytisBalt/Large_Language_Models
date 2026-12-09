@@ -8,10 +8,11 @@ import re
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
-from config import DATA, EMBED_MODEL
+from config import DATA, EMBED_MODEL, LLM_MODEL, TOP_K
 
 
-CONDITIONS = (
+# Mid-term retrieval conditions.
+BASE_CONDITIONS = (
     "dense",
     "bm25-plain",
     "bm25-prefix5",
@@ -20,6 +21,47 @@ CONDITIONS = (
     "hybrid-prefix5",
     "hybrid-lemma",
 )
+
+# Final-project configurations. All of them reuse the mid-term index
+# (data/embeddings.npy), so only inference changes:
+#   base   - first-stage retriever (one of BASE_CONDITIONS)
+#   title  - prepend the article title to each chunk before embedding
+#   rerank - re-sort the first-stage candidates with a cross-encoder
+#   k      - number of chunks passed to the answer model
+#   llm    - answer model (None = config.LLM_MODEL)
+FINAL_CONDITIONS = {
+    "dense-rerank": {"base": "dense", "title": False, "rerank": True, "k": 5, "llm": None},
+    "dense-rerank-k3": {"base": "dense", "title": False, "rerank": True, "k": 3, "llm": None},
+    "dense-rerank-7b": {
+        "base": "dense", "title": False, "rerank": True, "k": 5,
+        "llm": "Qwen/Qwen2.5-7B-Instruct",
+    },
+    "dense-rerank-k3-7b": {
+        "base": "dense", "title": False, "rerank": True, "k": 3,
+        "llm": "Qwen/Qwen2.5-7B-Instruct",
+    },
+    "hybrid-prefix5-rerank": {"base": "hybrid-prefix5", "title": False, "rerank": True, "k": 5, "llm": None},
+}
+
+CONDITIONS = BASE_CONDITIONS + tuple(FINAL_CONDITIONS)
+
+RERANK_MODEL = "BAAI/bge-reranker-v2-m3"  # multilingual cross-encoder
+RERANK_CANDIDATES = 20  # first-stage chunks given to the reranker
+RERANK_MAX_LENGTH = 512  # a 200-word chunk plus the question fits in 512 tokens
+
+
+def condition_settings(condition):
+    """Return the full settings for a condition name (old or new)."""
+    if condition in FINAL_CONDITIONS:
+        settings = dict(FINAL_CONDITIONS[condition])
+    elif condition in BASE_CONDITIONS:
+        settings = {"base": condition, "title": False, "rerank": False, "k": TOP_K, "llm": None}
+    else:
+        raise ValueError(f"condition must be one of: {', '.join(CONDITIONS)}")
+    settings["llm"] = settings["llm"] or LLM_MODEL
+    return settings
+
+
 BM25_K1 = 1.5
 BM25_B = 0.75
 RRF_C = 60
@@ -101,21 +143,34 @@ class BM25Index:
 
 class Retriever:
     def __init__(self, condition="dense"):
-        if condition not in CONDITIONS:
-            raise ValueError(f"condition must be one of: {', '.join(CONDITIONS)}")
+        settings = condition_settings(condition)
         self.condition = condition
+        self.base = settings["base"]
+        self.use_title = settings["title"]
+        self.use_rerank = settings["rerank"]
         with open(DATA / "chunks.jsonl", encoding="utf-8") as f:
             self.chunks = [json.loads(line) for line in f if line.strip()]
         self.texts = [chunk["text"] for chunk in self.chunks]
+        # Text that is embedded; only the title condition changes it.
+        # BM25 and the answer model always see the original chunk text.
+        if self.use_title:
+            self.embed_texts = [f"{chunk['title']}\n{chunk['text']}" for chunk in self.chunks]
+        else:
+            self.embed_texts = self.texts
         self.model = None
         self.emb = None
         self.bm25 = None
+        self.reranker = None
 
-        if condition == "dense" or condition.startswith("hybrid-"):
+        if self.base == "dense" or self.base.startswith("hybrid-"):
             self._load_dense_index()
-        if condition.startswith("bm25-") or condition.startswith("hybrid-"):
-            variant = condition.split("-", maxsplit=1)[1]
+        if self.base.startswith("bm25-") or self.base.startswith("hybrid-"):
+            variant = self.base.split("-", maxsplit=1)[1]
             self.bm25 = BM25Index(self.texts, variant)
+        if self.use_rerank:
+            from sentence_transformers import CrossEncoder
+
+            self.reranker = CrossEncoder(RERANK_MODEL, max_length=RERANK_MAX_LENGTH)
 
     @staticmethod
     def _chunk_fingerprint(chunks):
@@ -129,13 +184,17 @@ class Retriever:
 
     def _load_dense_index(self):
         self.model = SentenceTransformer(EMBED_MODEL)
-        cache = DATA / "embeddings.npy"
-        manifest_path = DATA / "embeddings_manifest.json"
+        # The title condition gets its own cache so the baseline cache is untouched.
+        suffix = "_title" if self.use_title else ""
+        cache = DATA / f"embeddings{suffix}.npy"
+        manifest_path = DATA / f"embeddings{suffix}_manifest.json"
         expected_manifest = {
             "embedding_model": EMBED_MODEL,
             "chunk_fingerprint": self._chunk_fingerprint(self.chunks),
             "normalized": True,
         }
+        if self.use_title:
+            expected_manifest["title_prefix"] = True
         cached_manifest = None
         if manifest_path.exists():
             with open(manifest_path, encoding="utf-8") as f:
@@ -147,7 +206,7 @@ class Retriever:
                 self.emb = cached
                 return
         self.emb = self.model.encode(
-            self.texts,
+            self.embed_texts,
             batch_size=16,
             normalize_embeddings=True,
             show_progress_bar=True,
@@ -161,11 +220,37 @@ class Retriever:
         return np.argsort(-scores, kind="stable")
 
     def search(self, question, k=5):
-        """Return the top-k chunks for the selected retrieval condition."""
+        """Return the top-k chunks for the selected condition.
+
+        With reranking, the first-stage retriever returns RERANK_CANDIDATES
+        chunks, the cross-encoder scores each (question, chunk) pair, and the
+        k best are kept. The first-stage score and rank are kept for analysis.
+        """
+        if not self.use_rerank:
+            return self._first_stage(question, k)
+
+        candidates = self._first_stage(question, max(k, RERANK_CANDIDATES))
+        if not candidates:
+            return []
+        pairs = [(question, hit["text"]) for hit in candidates]
+        rerank_scores = self.reranker.predict(pairs, show_progress_bar=False)
+        order = np.argsort(-np.asarray(rerank_scores, dtype=float), kind="stable")[:k]
+        return [
+            {
+                **candidates[int(i)],
+                "score": float(rerank_scores[i]),
+                "first_stage_score": candidates[int(i)]["score"],
+                "first_stage_rank": int(i) + 1,
+            }
+            for i in order
+        ]
+
+    def _first_stage(self, question, k):
+        """Return the top-k chunks from the base (mid-term) retriever."""
         if not self.chunks or k <= 0:
             return []
 
-        if self.condition == "dense":
+        if self.base == "dense":
             query_embedding = self.model.encode(
                 [question], normalize_embeddings=True
             )[0]
@@ -176,10 +261,9 @@ class Retriever:
                 for i in indices
             ]
 
-        variant = self.condition.split("-", maxsplit=1)[1]
         bm25_scores = self.bm25.scores(question)
         bm25_order = self._rank(bm25_scores)
-        if self.condition.startswith("bm25-"):
+        if self.base.startswith("bm25-"):
             indices = bm25_order[:k]
             return [
                 {**self.chunks[int(i)], "score": float(bm25_scores[i])}

@@ -3,13 +3,17 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 import re
 
 from config import DATA, EMBED_MODEL, LLM_MODEL, MAX_NEW_TOKENS, RESULTS, TOP_K
-from retrieve import BM25_B, BM25_K1, CONDITIONS, RRF_C, Retriever
+from retrieve import (
+    BM25_B, BM25_K1, CONDITIONS, RERANK_CANDIDATES, RERANK_MODEL, RRF_C,
+    Retriever, condition_settings,
+)
 
 
 def sha256_file(path):
@@ -161,6 +165,11 @@ def main():
     if args.split == "test" and not args.allow_held_out:
         parser.error("The test split is held out. Pass --allow-held-out only for the final evaluation run.")
 
+    settings = condition_settings(args.condition)
+    k = settings["k"]  # chunks passed to the answer model (and scored @k)
+    llm_model = settings["llm"]
+    base = settings["base"]
+
     log = make_logger(RESULTS / f"progress_{args.split}_{args.condition}.log")
 
     question_path = DATA / "questions.jsonl"
@@ -174,7 +183,8 @@ def main():
 
     log(
         f"=== condition={args.condition} | split={args.split} | questions={n_total} "
-        f"| answers={'off' if args.no_answer else 'on'} ==="
+        f"| answers={'off' if args.no_answer else 'on'} | k={k} | base={base} "
+        f"| rerank={settings['rerank']} | title={settings['title']} | llm={llm_model} ==="
     )
 
     log("STAGE 1: loading retriever (embedding model / index)...")
@@ -190,7 +200,7 @@ def main():
 
         log("STAGE 2: loading answer model (this can take a few minutes)...")
         stage_start = time.time()
-        answerer = Answerer()
+        answerer = Answerer(llm_model)
         abstain = ABSTAIN
         prompt_hash = hashlib.sha256(SYSTEM.encode("utf-8")).hexdigest()
         log(f"STAGE 2 done in {fmt_duration(time.time() - stage_start)}")
@@ -203,9 +213,9 @@ def main():
 
         log(f"{tag} retrieving...")
         retrieval_start = time.time()
-        hits = retriever.search(question["question"], k=TOP_K)
+        hits = retriever.search(question["question"], k=k)
         retrieval_seconds = time.time() - retrieval_start
-        retrieval_eval = evaluate_retrieval(question, hits, TOP_K)
+        retrieval_eval = evaluate_retrieval(question, hits, k)
         citation_map = [
             {
                 "citation": f"[{rank}]",
@@ -220,7 +230,7 @@ def main():
         row = {
             **question,
             "retrieval_method": args.condition,
-            "k": TOP_K,
+            "k": k,
             "retrieval_evaluation": retrieval_eval,
             "retrieved_chunk_ids": [hit["chunk_id"] for hit in hits],
             "retrieved_chunks": hits,
@@ -279,9 +289,9 @@ def main():
         "split": args.split,
         "n_questions": len(rows),
         "retrieval_relevance_unit": "gold_chunk_ids",
-        "retrieval_overall": summarize_retrieval(rows, TOP_K),
+        "retrieval_overall": summarize_retrieval(rows, k),
         "retrieval_by_type": {
-            kind: summarize_retrieval([row for row in rows if row["type"] == kind], TOP_K)
+            kind: summarize_retrieval([row for row in rows if row["type"] == kind], k)
             for kind in types
         },
         "results_file": "questions.jsonl",
@@ -320,15 +330,19 @@ def main():
         "questions_sha256": sha256_file(question_path),
         "chunks_sha256": sha256_file(chunk_path),
         "embedding_model": EMBED_MODEL,
-        "generation_model": None if args.no_answer else LLM_MODEL,
-        "top_k": TOP_K,
+        "generation_model": None if args.no_answer else llm_model,
+        "generation_4bit": None if args.no_answer else os.environ.get("LLM_4BIT", "0") == "1",
+        "top_k": k,
         "retrieval_settings": {
             "condition": args.condition,
-            "bm25_k1": BM25_K1 if "bm25" in args.condition or "hybrid" in args.condition else None,
-            "bm25_b": BM25_B if "bm25" in args.condition or "hybrid" in args.condition else None,
-            "rrf_c": RRF_C if args.condition.startswith("hybrid-") else None,
-            "tokenization": args.condition.split("-", maxsplit=1)[1]
-            if "-" in args.condition and args.condition != "dense" else None,
+            "base_condition": base,
+            "bm25_k1": BM25_K1 if base != "dense" else None,
+            "bm25_b": BM25_B if base != "dense" else None,
+            "rrf_c": RRF_C if base.startswith("hybrid-") else None,
+            "tokenization": base.split("-", maxsplit=1)[1] if base != "dense" else None,
+            "title_prefix_in_embeddings": settings["title"],
+            "reranker": RERANK_MODEL if settings["rerank"] else None,
+            "rerank_candidates": RERANK_CANDIDATES if settings["rerank"] else None,
         },
         "max_new_tokens": None if args.no_answer else MAX_NEW_TOKENS,
         "prompt_sha256": prompt_hash,
@@ -343,9 +357,9 @@ def main():
 
     overall = summary["retrieval_overall"]
     log(f"=== {args.condition} finished in {fmt_duration(time.time() - loop_start)} -> {run_dir} ===")
-    log(f"hit@{TOP_K}: {overall[f'hit@{TOP_K}']['hits']}/{overall[f'hit@{TOP_K}']['total']}")
-    log(f"recall@{TOP_K} (micro): {overall[f'recall@{TOP_K}']['micro']}")
-    log(f"MRR@{TOP_K}: {overall[f'mrr@{TOP_K}']['value']}")
+    log(f"hit@{k}: {overall[f'hit@{k}']['hits']}/{overall[f'hit@{k}']['total']}")
+    log(f"recall@{k} (micro): {overall[f'recall@{k}']['micro']}")
+    log(f"MRR@{k}: {overall[f'mrr@{k}']['value']}")
     if answerer is not None:
         screening = summary["answer_screening"]
         log(f"auto_correct: {screening['automatic_string_checks']}/{screening['automatic_string_check_total']}")

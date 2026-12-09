@@ -4,6 +4,9 @@ from config import LLM_MODEL, MAX_NEW_TOKENS
 import os
 
 LLM_DTYPE = os.environ.get("LLM_DTYPE", "auto")  # auto | float16 | bfloat16 | float32
+# Set LLM_4BIT=1 to load the answer model in 4-bit (needs bitsandbytes).
+# Useful for Qwen2.5-7B-Instruct when the GPU has less than ~16 GB.
+LLM_4BIT = os.environ.get("LLM_4BIT", "0") == "1"
 
 
 ABSTAIN = "INSUFFICIENT EVIDENCE"
@@ -16,11 +19,17 @@ Rules:
 5. Answer in the language of the question."""
 
 class Answerer:
-    def __init__(self):
+    def __init__(self, model_name=LLM_MODEL):
+        self.model_name = model_name
         dtype = "auto" if LLM_DTYPE == "auto" else getattr(torch, LLM_DTYPE)
-        self.tok = AutoTokenizer.from_pretrained(LLM_MODEL)
+        extra = {}
+        if LLM_4BIT:
+            from transformers import BitsAndBytesConfig
+            extra["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16)
+        self.tok = AutoTokenizer.from_pretrained(model_name)
         self.model = AutoModelForCausalLM.from_pretrained(
-            LLM_MODEL, torch_dtype=dtype, device_map="auto")
+            model_name, torch_dtype=dtype, device_map="auto", **extra)
 
     def build_prompt(self, question, hits):
         ctx = "\n\n".join(f"[{i+1}] ({h['title']}, {h['lang']}) {h['text']}"
