@@ -6,7 +6,6 @@ import math
 import re
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
 
 from config import DATA, EMBED_MODEL, LLM_MODEL, TOP_K
 
@@ -183,6 +182,8 @@ class Retriever:
         return digest.hexdigest()
 
     def _load_dense_index(self):
+        from sentence_transformers import SentenceTransformer
+
         self.model = SentenceTransformer(EMBED_MODEL)
         # The title condition gets its own cache so the baseline cache is untouched.
         suffix = "_title" if self.use_title else ""

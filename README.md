@@ -22,10 +22,31 @@ Dense retrieval performed best on the held-out set, finding at least one gold ch
 
 ## Run locally
 
-From the project folder, install the dependencies and run the baseline. The corpus and evaluation suite are included. The first run downloads the models and builds the embedding cache.
+From the project folder, install the dependencies.
 
+```powershell
 python -m pip install -r requirements.txt
+```
+
+Ask a question with the Python script.
+
+```powershell
+python ask.py "Kada vyko Žalgirio mūšis?"
+```
+
+Or launch the desktop app, enter a question, and click **Ask**.
+
+```powershell
+python app.py
+```
+
+Both options show the answer and its numbered sources.
+
+### Run the evaluation
+
+```powershell
 python evaluate.py --split dev --condition dense
+```
 
 Add --no-answer to evaluate retrieval alone or use --condition hybrid-prefix5 to try a hybrid setup.
 
